@@ -10,6 +10,8 @@ import type { DbAdapter } from '../db/adapter.js';
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 const KEY_LENGTH = 32;
+const TESLA_FLEET_TOKEN_URL = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
+const FLEET_USER_SCOPES = 'openid offline_access vehicle_device_data vehicle_charging_cmds energy_device_data';
 
 function deriveKey(secret: string): Buffer {
   return scryptSync(secret, 'tesla-invoice-fetcher-salt', KEY_LENGTH);
@@ -52,10 +54,13 @@ export function buildAuthUrl(
     client_id: appConfig.client_id,
     redirect_uri: appConfig.redirect_uri,
     response_type: 'code',
-    scope: 'openid offline_access vehicle_device_data vehicle_charging_cmds energy_device_data',
+    scope: FLEET_USER_SCOPES,
     code_challenge: codeChallenge,
     code_challenge_method: 'S256',
     state,
+    prompt_missing_scopes: 'true',
+    require_requested_scopes: 'true',
+    locale: 'en-US',
   });
   return `${regionConfig.authBase}/oauth2/v3/authorize?${params.toString()}`;
 }
@@ -113,13 +118,23 @@ export async function exchangeCode(
   appConfig: Pick<TeslaAppConfig, 'client_id' | 'redirect_uri'> & { client_secret?: string | null },
 ): Promise<TeslaTokenResponse> {
   const regionConfig = TESLA_REGIONS[region];
-  const response = await axios.post(`${regionConfig.authBase}/oauth2/v3/token`, {
+  const body = new URLSearchParams({
     grant_type: 'authorization_code',
     client_id: appConfig.client_id,
-    client_secret: appConfig.client_secret || undefined,
     code,
     redirect_uri: appConfig.redirect_uri,
     code_verifier: codeVerifier,
+    audience: regionConfig.fleetApiBase,
+    scope: FLEET_USER_SCOPES,
+  });
+  if (appConfig.client_secret) {
+    body.set('client_secret', appConfig.client_secret);
+  }
+  const response = await axios.post(TESLA_FLEET_TOKEN_URL, body, {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
   });
   return response.data;
 }
@@ -129,11 +144,16 @@ export async function refreshToken(
   refreshTokenValue: string,
   appConfig: Pick<TeslaAppConfig, 'client_id'>,
 ): Promise<TeslaTokenResponse> {
-  const regionConfig = TESLA_REGIONS[region];
-  const response = await axios.post(`${regionConfig.authBase}/oauth2/v3/token`, {
+  const body = new URLSearchParams({
     grant_type: 'refresh_token',
     client_id: appConfig.client_id,
     refresh_token: refreshTokenValue,
+  });
+  const response = await axios.post(TESLA_FLEET_TOKEN_URL, body, {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
   });
   return response.data;
 }
@@ -445,4 +465,3 @@ export interface TokenCategoryStatus {
   isExpired: boolean;
   expiresAt?: string;
 }
-

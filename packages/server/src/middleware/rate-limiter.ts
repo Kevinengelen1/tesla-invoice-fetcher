@@ -174,7 +174,7 @@ function createRateLimiter(adapter: DbAdapter, options: RateLimitOptions): Reque
 export function createApiLimiter(adapter: DbAdapter): RequestHandler {
   return createRateLimiter(adapter, {
     prefix: 'api',
-    windowMs: 15 * 60 * 1000,
+    windowMs: 60 * 1000,
     max: 100,
     message: 'Too many requests, please try again later',
   });

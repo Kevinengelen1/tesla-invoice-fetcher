@@ -62,17 +62,25 @@ export class TeslaClient {
     if (options?.pageSize !== undefined) params.pageSize = options.pageSize;
 
     logStream.info(`Fetching charging history for ${vin}`, { region, params });
-    const response = await client.get('/api/1/dx/charging/history', { params });
-    return response.data;
+    try {
+      const response = await client.get('/api/1/dx/charging/history', { params });
+      return response.data;
+    } catch (error) {
+      throw normalizeFleetApiError(error);
+    }
   }
 
   async downloadChargingInvoice(region: Region, contentId: string, accountId: number): Promise<Buffer> {
     const client = await this.getFleetClient(region, accountId);
     logStream.info(`Downloading supercharger invoice ${contentId}`, { region });
-    const response = await client.get(`/api/1/dx/charging/invoice/${contentId}`, {
-      responseType: 'arraybuffer',
-    });
-    return Buffer.from(response.data);
+    try {
+      const response = await client.get(`/api/1/dx/charging/invoice/${contentId}`, {
+        responseType: 'arraybuffer',
+      });
+      return Buffer.from(response.data);
+    } catch (error) {
+      throw normalizeFleetApiError(error);
+    }
   }
 
   // ── Premium Connectivity (Ownership API) ────────────────────────────────────
@@ -114,3 +122,27 @@ export class TeslaClient {
   }
 }
 
+function normalizeFleetApiError(error: unknown): Error {
+  if (axios.isAxiosError(error) && error.response?.status === 403) {
+    const detail = extractFleetApiErrorDetail(error.response.data);
+    if (detail.includes('vehicle_charging_cmds')) {
+      return new Error(
+        'Tesla Fleet API request failed (403): missing scope: vehicle_charging_cmds. Re-authenticate this Tesla account from the Tesla Auth page so the stored Fleet token is replaced with one that includes charging scope.',
+      );
+    }
+  }
+
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+function extractFleetApiErrorDetail(data: unknown): string {
+  if (typeof data === 'string') return data;
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>;
+    const message = record.message;
+    if (typeof message === 'string') return message;
+    const error = record.error;
+    if (typeof error === 'string') return error;
+  }
+  return '';
+}
