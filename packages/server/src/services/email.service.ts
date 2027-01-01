@@ -3,9 +3,9 @@ import { config } from '../config.js';
 import { logStream } from './log-stream.service.js';
 import type { Invoice } from '../types/models.js';
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
-function getTransporter(): nodemailer.Transporter | null {
+function getTransporter(): ReturnType<typeof nodemailer.createTransport> | null {
   if (!config.email.enabled) return null;
   if (!config.email.smtpHost) return null;
 

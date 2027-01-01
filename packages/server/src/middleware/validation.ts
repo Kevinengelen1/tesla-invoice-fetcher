@@ -7,7 +7,7 @@ export function validate(schema: ZodSchema, source: 'body' | 'query' | 'params' 
     if (!result.success) {
       return res.status(400).json({
         error: 'Validation error',
-        details: result.error.errors.map(e => ({
+        details: result.error.issues.map(e => ({
           path: e.path.join('.'),
           message: e.message,
         })),
