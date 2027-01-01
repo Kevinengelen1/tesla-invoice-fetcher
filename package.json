@@ -28,6 +28,12 @@
     },
     "express": {
       "qs": "6.17.2"
+    },
+    "@types/express-mysql-session": {
+      "mysql2": "3.27.0"
+    },
+    "archiver-utils": {
+      "glob": "15.0.14"
     }
   }
 }
