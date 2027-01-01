@@ -1,7 +1,9 @@
 # ============================================================
 # Stage 1: Build client
 # ============================================================
-FROM node:20-alpine AS client-build
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS node-base
+
+FROM node-base AS client-build
 
 WORKDIR /app
 
@@ -20,7 +22,7 @@ RUN npm run build -w packages/client
 # ============================================================
 # Stage 2: Build server
 # ============================================================
-FROM node:20-alpine AS server-build
+FROM node-base AS server-build
 
 WORKDIR /app
 
@@ -28,7 +30,7 @@ COPY package.json package-lock.json* ./
 COPY packages/server/package.json packages/server/
 COPY packages/client/package.json packages/client/
 
-RUN npm ci --workspace=packages/server --include-workspace-root
+RUN apk add --no-cache python3 make g++ && npm ci --workspace=packages/server --include-workspace-root
 
 COPY packages/server/ packages/server/
 COPY tsconfig.base.json ./
@@ -38,7 +40,7 @@ RUN npm run build -w packages/server
 # ============================================================
 # Stage 3: Production image
 # ============================================================
-FROM node:20-alpine AS production
+FROM node-base AS production
 
 RUN apk add --no-cache tini wget
 
@@ -50,7 +52,9 @@ COPY package.json package-lock.json* ./
 COPY packages/server/package.json packages/server/
 COPY packages/client/package.json packages/client/
 
-RUN npm ci --workspace=packages/server --include-workspace-root --omit=dev && \
+RUN apk add --no-cache --virtual .native-build python3 make g++ && \
+    npm ci --workspace=packages/server --include-workspace-root --omit=dev && \
+    apk del .native-build && \
     npm cache clean --force
 
 # Copy built artifacts
